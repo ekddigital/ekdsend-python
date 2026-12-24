@@ -1,5 +1,7 @@
 # EKDSend Python SDK
 
+![Preview of ekdsend-python](docs/preview.webp)
+
 The official Python SDK for the EKDSend API. Send emails, SMS, and voice calls with ease.
 
 [![PyPI version](https://badge.fury.io/py/ekdsend.svg)](https://badge.fury.io/py/ekdsend)
