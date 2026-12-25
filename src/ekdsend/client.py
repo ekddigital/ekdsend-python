@@ -21,9 +21,57 @@ from ekdsend.exceptions import (
 
 T = TypeVar("T")
 
-DEFAULT_BASE_URL = "https://es.ekddigital.com/v1"
+DEFAULT_BASE_URL = "https://es.ekddigital.com/api/v1"
 DEFAULT_TIMEOUT = 30.0
 DEFAULT_MAX_RETRIES = 3
+
+
+def _can_retry(method: str, error: Exception) -> bool:
+    """Only reads are repeated: a repeated POST could send a message twice."""
+    if method != "GET":
+        return False
+    return not isinstance(error, EKDSendError) or error.status_code >= 500
+
+
+def _raise_for_error(response: httpx.Response, request_id: Optional[str]) -> None:
+    """Raise the matching exception for an error response."""
+    try:
+        body = response.json()
+    except ValueError:
+        body = {}
+    if not isinstance(body, dict):
+        body = {}
+
+    # The API answers {"error": {...}} or {"error": "text", "code": "..."}
+    error = body.get("error")
+    if not isinstance(error, dict):
+        error = {"message": error, "code": body.get("code")}
+    status_code = response.status_code
+    message = error.get("message") or "API request failed"
+    code = error.get("code") or "UNKNOWN_ERROR"
+
+    if status_code == 400:
+        raise ValidationError(
+            message=message,
+            errors=error.get("details") or {},
+            request_id=request_id,
+        )
+    if status_code == 401:
+        raise AuthenticationError(message=message, request_id=request_id)
+    if status_code == 404:
+        raise NotFoundError(message=message, code=code, request_id=request_id)
+    if status_code == 429:
+        raise RateLimitError(
+            message=message,
+            retry_after=int(response.headers.get("retry-after", "60")),
+            request_id=request_id,
+        )
+    raise EKDSendError(
+        message=message,
+        status_code=status_code,
+        code=code,
+        request_id=request_id,
+    )
 
 
 class EKDSend:
@@ -110,9 +158,7 @@ class EKDSend:
                 request_id = response.headers.get("x-request-id")
 
                 if not response.is_success:
-                    error_data = response.json() if response.content else {}
-                    self._handle_error(response.status_code,
-                                       error_data, request_id)
+                    _raise_for_error(response, request_id)
 
                 data = response.json()
 
@@ -121,7 +167,7 @@ class EKDSend:
 
                 return data
 
-            except (ValidationError, AuthenticationError):
+            except (ValidationError, AuthenticationError, NotFoundError):
                 raise
 
             except RateLimitError as e:
@@ -136,7 +182,7 @@ class EKDSend:
 
             except Exception as e:
                 last_error = e
-                if attempt < self._max_retries:
+                if attempt < self._max_retries and _can_retry(method, e):
                     wait_time = 2**attempt
                     if self._debug:
                         print(
@@ -147,42 +193,6 @@ class EKDSend:
 
         raise last_error or EKDSendError(
             "Request failed", 500, "UNKNOWN_ERROR")
-
-    def _handle_error(
-        self,
-        status_code: int,
-        error_data: Dict[str, Any],
-        request_id: Optional[str],
-    ) -> None:
-        """Handle error responses"""
-        error = error_data.get("error", {})
-        message = error.get("message", "API request failed")
-        code = error.get("code", "UNKNOWN_ERROR")
-
-        if status_code == 400:
-            raise ValidationError(
-                message=message,
-                errors=error.get("details", {}),
-                request_id=request_id,
-            )
-        elif status_code == 401:
-            raise AuthenticationError(message=message, request_id=request_id)
-        elif status_code == 404:
-            raise NotFoundError(message=message, code=code,
-                                request_id=request_id)
-        elif status_code == 429:
-            raise RateLimitError(
-                message=message,
-                retry_after=int(error.get("retry_after", 60)),
-                request_id=request_id,
-            )
-        else:
-            raise EKDSendError(
-                message=message,
-                status_code=status_code,
-                code=code,
-                request_id=request_id,
-            )
 
     def close(self) -> None:
         """Close the HTTP client"""
@@ -281,9 +291,7 @@ class AsyncEKDSend:
                 request_id = response.headers.get("x-request-id")
 
                 if not response.is_success:
-                    error_data = response.json() if response.content else {}
-                    self._handle_error(response.status_code,
-                                       error_data, request_id)
+                    _raise_for_error(response, request_id)
 
                 data = response.json()
 
@@ -292,7 +300,7 @@ class AsyncEKDSend:
 
                 return data
 
-            except (ValidationError, AuthenticationError):
+            except (ValidationError, AuthenticationError, NotFoundError):
                 raise
 
             except RateLimitError as e:
@@ -307,7 +315,7 @@ class AsyncEKDSend:
 
             except Exception as e:
                 last_error = e
-                if attempt < self._max_retries:
+                if attempt < self._max_retries and _can_retry(method, e):
                     wait_time = 2**attempt
                     if self._debug:
                         print(
@@ -318,42 +326,6 @@ class AsyncEKDSend:
 
         raise last_error or EKDSendError(
             "Request failed", 500, "UNKNOWN_ERROR")
-
-    def _handle_error(
-        self,
-        status_code: int,
-        error_data: Dict[str, Any],
-        request_id: Optional[str],
-    ) -> None:
-        """Handle error responses"""
-        error = error_data.get("error", {})
-        message = error.get("message", "API request failed")
-        code = error.get("code", "UNKNOWN_ERROR")
-
-        if status_code == 400:
-            raise ValidationError(
-                message=message,
-                errors=error.get("details", {}),
-                request_id=request_id,
-            )
-        elif status_code == 401:
-            raise AuthenticationError(message=message, request_id=request_id)
-        elif status_code == 404:
-            raise NotFoundError(message=message, code=code,
-                                request_id=request_id)
-        elif status_code == 429:
-            raise RateLimitError(
-                message=message,
-                retry_after=int(error.get("retry_after", 60)),
-                request_id=request_id,
-            )
-        else:
-            raise EKDSendError(
-                message=message,
-                status_code=status_code,
-                code=code,
-                request_id=request_id,
-            )
 
     async def close(self) -> None:
         """Close the HTTP client"""

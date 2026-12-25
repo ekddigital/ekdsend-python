@@ -15,20 +15,10 @@ from ekdsend.exceptions import (
     NotFoundError,
 )
 from ekdsend.types import (
-    SendEmailParams,
-    SendEmailResponse,
     Email,
-    EmailList,
-    SendSMSParams,
-    SendSMSResponse,
     SMS,
-    SMSList,
-    CreateCallParams,
-    CreateCallResponse,
-    Call,
-    CallList,
-    TTSParams,
-    Attachment,
+    VoiceCall,
+    PaginatedResponse,
 )
 
 __version__ = "1.1.0"
@@ -50,18 +40,8 @@ __all__ = [
     "RateLimitError",
     "NotFoundError",
     # Types
-    "SendEmailParams",
-    "SendEmailResponse",
     "Email",
-    "EmailList",
-    "SendSMSParams",
-    "SendSMSResponse",
     "SMS",
-    "SMSList",
-    "CreateCallParams",
-    "CreateCallResponse",
-    "Call",
-    "CallList",
-    "TTSParams",
-    "Attachment",
+    "VoiceCall",
+    "PaginatedResponse",
 ]

@@ -58,7 +58,7 @@ from ekdsend import EKDSend
 
 client = EKDSend(
     api_key="ek_live_xxxxxxxxxxxxx",
-    base_url="https://es.ekddigital.com/v1",  # Optional
+    base_url="https://es.ekddigital.com/api/v1",  # Optional
     timeout=30.0,                            # Request timeout in seconds
     max_retries=3,                           # Auto-retry on failures
     debug=True                               # Enable debug logging
@@ -66,6 +66,8 @@ client = EKDSend(
 ```
 
 ## Email API
+
+The sender must be a plain address (no display name) on a domain you have verified.
 
 ### Send Email
 
@@ -77,11 +79,10 @@ email = client.emails.send(
     html="<h1>Newsletter</h1><p>Your weekly update.</p>",
     text="Newsletter\n\nYour weekly update.",  # Optional plain text
     cc="cc@example.com",
-    bcc=["bcc1@example.com", "bcc2@example.com"],
+    bcc=["bcc1@example.com"],
     reply_to="support@yourdomain.com",
-    tags=["newsletter", "weekly"],
-    metadata={"campaign_id": "spring-2024"}
 )
+print(email.id)
 ```
 
 ### With Attachments
@@ -92,146 +93,62 @@ import base64
 with open("report.pdf", "rb") as f:
     pdf_content = base64.b64encode(f.read()).decode()
 
-email = client.emails.send(
+client.emails.send(
     from_email="reports@yourdomain.com",
     to="manager@company.com",
     subject="Monthly Report",
     html="<p>Please find the report attached.</p>",
     attachments=[
-        {
-            "filename": "report.pdf",
-            "content": pdf_content,
-            "content_type": "application/pdf"
-        }
-    ]
+        {"filename": "report.pdf", "content": pdf_content, "content_type": "application/pdf"}
+    ],
 )
-```
-
-### Schedule Email
-
-```python
-from datetime import datetime, timedelta
-
-send_time = datetime.utcnow() + timedelta(hours=24)
-
-email = client.emails.send(
-    from_email="hello@yourdomain.com",
-    to="user@example.com",
-    subject="Reminder",
-    html="<p>Don't forget your meeting tomorrow!</p>",
-    scheduled_at=send_time.isoformat() + "Z"
-)
-
-# Cancel scheduled email
-cancelled = client.emails.cancel(email.id)
 ```
 
 ### Retrieve & List Emails
 
 ```python
-# Get specific email
-email = client.emails.get("em_xxxxxxxxxxxxx")
-print(f"Status: {email.status}")
+email = client.emails.get("MESSAGE_ID")
+print(email.status)
 
-# List emails with filters
-emails = client.emails.list(
-    limit=50,
-    status="delivered",
-    from_date="2024-01-01T00:00:00Z",
-    tags=["transactional"]
-)
-
-for email in emails.data:
+page = client.emails.list(page=1, limit=50, status="delivered")
+for email in page.data:
     print(f"{email.id}: {email.subject} - {email.status}")
 ```
 
 ## SMS API
 
-### Send SMS
-
 ```python
 sms = client.sms.send(
-    to="+14155551234",
+    to="+231770000000",
     message="Your verification code is: 123456",
-    from_number="+14155559999",  # Optional
-    metadata={"type": "verification"}
 )
 
-print(f"SMS sent: {sms.id}")
+sms = client.sms.get(sms.id)
+page = client.sms.list(limit=25, offset=0, status="delivered")
 ```
 
-### Schedule SMS
-
-```python
-from datetime import datetime, timedelta
-
-send_time = datetime.utcnow() + timedelta(hours=2)
-
-sms = client.sms.send(
-    to="+14155551234",
-    message="Your appointment is in 1 hour!",
-    scheduled_at=send_time.isoformat() + "Z"
-)
-```
-
-### Retrieve & List SMS
-
-```python
-# Get specific SMS
-sms = client.sms.get("sms_xxxxxxxxxxxxx")
-
-# List SMS messages
-messages = client.sms.list(limit=25, status="delivered")
-
-for msg in messages.data:
-    print(f"{msg.id}: {msg.to} - {msg.status}")
-```
+Optional on send: `from_number`, `kind` (`"transactional"` or `"marketing"`), `idempotency_key`.
 
 ## Voice API
 
-### Make a Call with Text-to-Speech
-
 ```python
 call = client.calls.create(
-    to="+14155551234",
-    from_number="+14155559999",
-    tts_message="Hello! This is an important message from EKDSend.",
-    voice="alloy",        # alloy, echo, fable, onyx, nova, shimmer
-    language="en-US",
-    record=True,
-    machine_detection=True
+    to="+231770000000",
+    message="Hello! This is a reminder about your appointment.",
 )
 
-print(f"Call initiated: {call.id}")
+call = client.calls.get(call.id)
+page = client.calls.list(page=1, limit=20)
+
+# Only works while the call is still queued
+client.calls.cancel(call.id)
 ```
 
-### Make a Call with Audio File
+Use `audio_url="https://example.com/message.mp3"` to play a file instead of reading text.
 
-```python
-call = client.calls.create(
-    to="+14155551234",
-    from_number="+14155559999",
-    audio_url="https://example.com/message.mp3"
-)
-```
+Scheduling, tags, custom headers and call recording are not offered by the API.
 
-### Call Management
-
-```python
-# Get call status
-call = client.calls.get("call_xxxxxxxxxxxxx")
-print(f"Call status: {call.status}, Duration: {call.duration}s")
-
-# List calls
-calls = client.calls.list(limit=20, status="completed")
-
-# Hang up active call
-hung_up = client.calls.hangup("call_xxxxxxxxxxxxx")
-
-# Get call recording
-recording = client.calls.get_recording("call_xxxxxxxxxxxxx")
-print(f"Recording URL: {recording['url']}")
-```
+Sends are never repeated after a timeout or server error, so a message is not sent twice.
 
 ## Error Handling
 
@@ -266,30 +183,6 @@ except NotFoundError as e:
 except EKDSendError as e:
     print(f"API error: {e.message} (Code: {e.code})")
     print(f"Request ID: {e.request_id}")
-```
-
-## Type Hints
-
-The SDK includes full type annotations for better IDE support:
-
-```python
-from ekdsend import EKDSend
-from ekdsend.types import Email, SMS, VoiceCall
-
-client = EKDSend("ek_live_xxxxxxxxxxxxx")
-
-# Type-safe response objects
-email: Email = client.emails.send(
-    from_email="hello@yourdomain.com",
-    to="user@example.com",
-    subject="Hello",
-    html="<p>World</p>"
-)
-
-# Access typed properties
-print(email.id)           # str
-print(email.status)       # str
-print(email.created_at)   # str (ISO8601)
 ```
 
 ## Framework Integration
